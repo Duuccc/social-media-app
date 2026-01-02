@@ -1,5 +1,6 @@
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from datetime import datetime
+from typing import Annotated
 
 class UserBase(BaseModel):
   email: EmailStr
@@ -26,6 +27,8 @@ class PostOut(PostBase):
   }
   
   created_at: datetime
+  user_id: int
+  user: UserOut
 
   
 
@@ -35,3 +38,7 @@ class Token(BaseModel):
 
 class TokenData(BaseModel):
   id: str
+
+class VoteSchema(BaseModel):
+  post_id: int
+  dir: Annotated[int, Field(le=1, ge=0)]

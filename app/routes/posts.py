@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends, Query, status, Body, Path, HTTPException
-from app.schemas import PostOut, PostBase
+from fastapi import APIRouter, Depends, Query, status, Body, Path, HTTPException, Response
+from app.schemas import PostOut, PostBase, TokenData
 from typing import List, Annotated, Optional
 from sqlalchemy.orm import Session
-from sqlalchemy import select, update
+from sqlalchemy import select, update, delete
 from app.database import get_db
 from app.models import Post
+from app.oauth2 import get_current_user
 
 router = APIRouter(prefix="/posts")
 
@@ -16,8 +17,8 @@ def get_all_posts(db: Annotated[Session, Depends(get_db)], limit: Annotated[Opti
   return all_posts
 
 @router.post("/", response_model=PostOut, status_code=status.HTTP_201_CREATED)
-def create_post(request: Annotated[PostBase, Body()], db: Annotated[Session, Depends(get_db)]):
-  new_post = Post(**request.model_dump())
+def create_post(request: Annotated[PostBase, Body()], db: Annotated[Session, Depends(get_db)], current_user: TokenData = Depends(get_current_user)):
+  new_post = Post(**request.model_dump(), user_id = int(current_user.id))
   db.add(new_post)
   db.commit()
   db.refresh(new_post)
@@ -25,14 +26,17 @@ def create_post(request: Annotated[PostBase, Body()], db: Annotated[Session, Dep
   return new_post
 
 @router.get("/{post_id}", status_code=status.HTTP_200_OK, response_model=PostOut)
-def get_post(post_id: Annotated[int, Path(gt=0)], db: Annotated[Session, Depends(get_db)]):
+def get_post(post_id: Annotated[int, Path(gt=0)], db: Annotated[Session, Depends(get_db)], current_user: TokenData = Depends(get_current_user)):
   stmt = select(Post).where(Post.id == post_id)
-  post = db.execute(stmt).first()[0]
+  post = db.execute(stmt).scalar_one_or_none()
 
   if not post:
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"post with id {post_id} not found")
   
-  return post 
+  if post.user_id != int(current_user.id):
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not Allowed")
+  
+  return post
 
 @router.put("/{post_id}", status_code=status.HTTP_200_OK, response_model=PostOut)
 def update_post(post_id: Annotated[int, Path(gt=0)], db:Annotated[Session, Depends(get_db)], request: Annotated[PostBase, Body()]):
@@ -58,3 +62,17 @@ def update_partial_post(post_id: Annotated[int, Path(gt=0)], db:Annotated[Sessio
   
   return updated_post
 
+@router.delete("/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_post(post_id: Annotated[int, Path(gt=0)], db: Annotated[Session, Depends(get_db)], current_user: Annotated[TokenData, Depends(get_current_user)]):
+  the_post = db.execute(select(Post).where(Post.id == post_id)).scalar_one_or_none()
+
+  if the_post is None:
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+  
+  if the_post.user_id != int(current_user.id):
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed")
+  
+  db.delete(the_post)
+  db.commit()
+
+  return 

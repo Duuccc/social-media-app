@@ -19,6 +19,7 @@ def create_access_token(data: dict):
   data_copy.update({"exp": expire_time})
 
   jwt_token = jwt.encode(data_copy, SECRET_KEY, ALGORITHM)
+  print("ENCODE KEY:", SECRET_KEY)
 
   return jwt_token
 
@@ -26,13 +27,14 @@ def verify_access_token(token: str, credential_exception):
   try:
     payload = jwt.decode(token, SECRET_KEY, [ALGORITHM])
 
-    payload_id = str(payload.get("sub"))
+    payload_id = payload.get("sub")
 
     if payload_id is None:
       raise credential_exception
     
     token_data = TokenData(id=payload_id)
-  except JWTError:
+  except JWTError as e:
+    print("JWT Error:", e)
     raise credential_exception
   
   return token_data

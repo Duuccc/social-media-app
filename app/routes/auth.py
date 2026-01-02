@@ -21,6 +21,6 @@ def login(request_form: OAuth2PasswordRequestForm = Depends(), db: Session = Dep
   if not verify_password(request_form.password, user.password):
     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid credentials", headers={"WWW-Authenticate":"Bearer"})
   
-  access_token = create_access_token(data={"sub": user.id})
+  access_token = create_access_token(data={"sub": str(user.id)})
 
   return {"access_token": access_token, "token_type": "bearer"}
